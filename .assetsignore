@@ -1,0 +1,14 @@
+# File del repository che NON devono essere pubblicati su sgnoogle.com.
+# Prima venivano serviti tutti (CLAUDE.md, chats/, project/...): Google li
+# trovava, li segnalava in Search Console e le chat erano leggibili da chiunque.
+# Pubblicati restano solo: index.html, 404.html, condividi/, assets/,
+# robots.txt, sitemap.xml, site.webmanifest, _headers.
+.git
+.assetsignore
+wrangler.toml
+CLAUDE.md
+README.md
+build_sgnoogle.py
+sgnoogle.html
+chats/
+project/
