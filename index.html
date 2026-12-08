@@ -216,11 +216,6 @@ button { border: none; }
      Coerente con il deck (.sgn-deck-scroll); l'affordance dello scroll è
      data dal fade-mask ai bordi e, dove presenti, dalle frecce. La barra
      non occupa spazio e non riflowa il layout. Cross-browser. */
-  /* ── Fade ai bordi della gallery screenshot (App): compare solo sul lato
-        con contenuto tagliato · classi fade-l/fade-r gestite da AppGallery.
-        Con --fade* a 0 il gradiente degenera in nessun fade. ── */
-  /* v4: niente sfumature trasparenti ai bordi degli scroller: l'affordance
-     la danno lo screenshot tagliato a filo e le frecce. */
   .sgn-stl-scroll,
   .sgn-video-grid,
   .sgn-cp-list,
@@ -237,7 +232,33 @@ button { border: none; }
      Sul vuoto la maschera è invisibile (niente da sfumare); sul contenuto
      che eccede il bordo, sfuma l'ultimo tratto così lo scroll si legge come
      intenzionale. Verticale per la griglia video, orizzontale per la strip
-     sponsor (ribaltata a verticale sul mobile, vedi @media). */
+     sponsor (ribaltata a verticale sul mobile, vedi @media).
+     Owner (dic 2026): sfumatura LEGGERA solo sul lato dove c'è contenuto
+     tagliato, su tutte le liste scorrevoli. Lo stato (asse + lati) lo
+     scrive sgnEdgeFade (script in <head>) come data-attributi; il CSS
+     anima solo l'ampiezza, così il fade entra ed esce morbido. */
+  @property --sgn-fade-s { syntax: '<length>'; inherits: false; initial-value: 0px; }
+  @property --sgn-fade-e { syntax: '<length>'; inherits: false; initial-value: 0px; }
+  .sgn-fade {
+    --sgn-fade-s: 0px;
+    --sgn-fade-e: 0px;
+    transition: --sgn-fade-s 220ms ease, --sgn-fade-e 220ms ease;
+  }
+  .sgn-fade[data-fade-s] { --sgn-fade-s: var(--sgn-fade-size, 28px); }
+  .sgn-fade[data-fade-e] { --sgn-fade-e: var(--sgn-fade-size, 28px); }
+  .sgn-fade[data-fade-axis="y"] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--sgn-fade-s), #000 calc(100% - var(--sgn-fade-e)), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 var(--sgn-fade-s), #000 calc(100% - var(--sgn-fade-e)), transparent 100%);
+  }
+  .sgn-fade[data-fade-axis="x"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--sgn-fade-s), #000 calc(100% - var(--sgn-fade-e)), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 var(--sgn-fade-s), #000 calc(100% - var(--sgn-fade-e)), transparent 100%);
+  }
+  /* Liste con intestazione sticky in cima (catalogo STL): solo il fondo. */
+  .sgn-fade--end[data-fade-s] { --sgn-fade-s: 0px; }
+  @media (prefers-reduced-motion: reduce) {
+    .sgn-fade { transition: none; }
+  }
 
 
   /* ── Terminal cursor blink (empty-states) */
@@ -1517,6 +1538,60 @@ button { border: none; }
 
   // pointerup copre touch e penna; capture per scattare prima di eventuali stopPropagation.
   document.addEventListener('pointerup', onTap, true);
+})();
+
+/* sgnEdgeFade · per ogni .sgn-fade decide l'asse che scorre (quello che
+   eccede) e quali lati hanno contenuto tagliato: data-fade-axis x|y,
+   data-fade-s (inizio) e data-fade-e (fine). Un solo listener di scroll in
+   capture per tutta la pagina; ricalcolo su resize, mutazioni del DOM
+   (React) e load delle immagini. Nessuna dipendenza da React. */
+(function () {
+  var pending = false;
+  function measure(el) {
+    var oy = el.scrollHeight - el.clientHeight > 2;
+    var ox = el.scrollWidth - el.clientWidth > 2;
+    var axis = oy ? 'y' : (ox ? 'x' : '');
+    var s = false, e = false;
+    if (axis === 'y') {
+      s = el.scrollTop > 2;
+      e = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    } else if (axis === 'x') {
+      s = el.scrollLeft > 2;
+      e = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    }
+    if (axis) { if (el.getAttribute('data-fade-axis') !== axis) el.setAttribute('data-fade-axis', axis); }
+    else el.removeAttribute('data-fade-axis');
+    if (s) el.setAttribute('data-fade-s', ''); else el.removeAttribute('data-fade-s');
+    if (e) el.setAttribute('data-fade-e', ''); else el.removeAttribute('data-fade-e');
+  }
+  var ro = window.ResizeObserver ? new ResizeObserver(schedule) : null;
+  var seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+  function all() {
+    var els = document.querySelectorAll('.sgn-fade');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (ro && seen && !seen.has(el)) { seen.add(el); ro.observe(el); }
+      measure(el);
+    }
+  }
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; all(); });
+  }
+  document.addEventListener('scroll', function (ev) {
+    var t = ev.target;
+    if (t && t.classList && t.classList.contains('sgn-fade')) measure(t);
+  }, { capture: true, passive: true });
+  document.addEventListener('load', schedule, true);
+  window.addEventListener('resize', schedule);
+  function start() {
+    if (window.MutationObserver) {
+      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    }
+    schedule();
+  }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
 
 </script>
@@ -3719,7 +3794,7 @@ function STLLab({ lang }) {
         display: 'flex', flexDirection: 'column',
         minHeight: 0, overflow: 'hidden',
       }}>
-        <div className="sgn-stl-scroll" style={{
+        <div className="sgn-stl-scroll sgn-fade sgn-fade--end" style={{
           flex: 1, minHeight: 0, overflowY: 'auto',
           overscrollBehavior: 'contain',
           display: 'block',
@@ -4154,7 +4229,7 @@ function VideoModule({ lang }) {
         </div>
       </Page>
       <Page label={lang === 'it' ? 'ULTIMI VIDEO' : 'LATEST'}>
-        <div className="sgn-video-grid" style={{
+        <div className="sgn-video-grid sgn-fade" style={{
           flex: 1, minHeight: 0,
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
@@ -4631,7 +4706,7 @@ function AppPage({ app, lang }) {
         gap: 'clamp(16px, 2.2vw, 30px)',
       }}>
         {/* sinistra: descrizione + features */}
-        <div className="sgn-app-textcol sgn-stl-scroll" style={{
+        <div className="sgn-app-textcol sgn-stl-scroll sgn-fade" style={{
           minHeight: 0, overflowY: 'auto',
           display: 'flex', flexDirection: 'column', gap: 'clamp(24px, 3.4vh, 40px)',
           paddingRight: 6, paddingBottom: 2,
@@ -4693,29 +4768,11 @@ function AppPage({ app, lang }) {
    mai croppati (regola del sistema); fondo paper a riempire l'eventuale
    margine. Scroll orizzontale, scrollbar nascosta (sgn-stl-scroll), snap. */
 function AppGallery({ shots, name }) {
-  /* Fade ai bordi SOLO sul lato dove c'è contenuto tagliato: uno screenshot
-     mezzo visibile sfuma invece di sembrare un errore di layout, e invita a
-     scorrere. Stato aggiornato su scroll + resize. */
-  const scrollerRef = React.useRef(null);
-  const [edges, setEdges] = React.useState({ l: false, r: false });
-  React.useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return undefined;
-    const update = () => {
-      const l = el.scrollLeft > 2;
-      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-      setEdges(prev => (prev.l === l && prev.r === r) ? prev : { l, r });
-    };
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => { el.removeEventListener('scroll', update); ro.disconnect(); };
-  }, [shots]);
+  /* Fade ai bordi: classe sgn-fade, gestita da sgnEdgeFade (vedi <head>). */
   if (!shots || !shots.length) return null;
   return (
-    <div ref={scrollerRef}
-      className={'sgn-app-gallery sgn-stl-scroll' + (edges.l ? ' fade-l' : '') + (edges.r ? ' fade-r' : '')}
+    <div
+      className="sgn-app-gallery sgn-stl-scroll sgn-fade"
       style={{
       flex: 1, minHeight: 0,
       display: 'flex', alignItems: 'stretch', gap: 'clamp(12px, 0.9vw, 12px)',
@@ -4946,7 +5003,7 @@ function LinkStrip({ L, lang }) {
         <div
           ref={scrollerRef}
           onScroll={update}
-          className="sgn-stl-scroll sgn-link-scroller"
+          className="sgn-stl-scroll sgn-link-scroller sgn-fade"
           style={{
             flex: 1, minHeight: 0, minWidth: 0,
             display: 'flex', alignItems: 'stretch',
@@ -8058,7 +8115,7 @@ function CommandPalette({ open, onClose, lang, current, sound, actions }) {
               : 'search a module, language, action…'}
           />
         </div>
-        <ul className="sgn-cp-list" role="listbox">
+        <ul className="sgn-cp-list sgn-fade" role="listbox">
           {filtered.length === 0 && (
             <li className="sgn-cp-item" style={{ cursor: 'default', gridTemplateColumns: '1fr' }}>
               <span className="label" style={{ color: C.grey, fontWeight: 400 }}>

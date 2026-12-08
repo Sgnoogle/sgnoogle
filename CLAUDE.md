@@ -167,6 +167,12 @@ JS `C` negli inline styles:
   dispatched to the focused element (d-pad/stick = arrows with repeat,
   A = Enter, B = Esc, Start = `/`, Y = `l`, X = `m`). Never add parallel
   gamepad-only logic: extend the keyboard handlers instead.
+- **Edge fade on scroll lists** (owner, dic 2026): every scrollable list
+  (sponsor strip, app screenshots, video grid, app text, STL catalogue,
+  command palette) has class `sgn-fade`; the `sgnEdgeFade` script in
+  `<head>` sets `data-fade-axis` + `data-fade-s/e` only on the side with
+  hidden content, CSS masks 28px. `sgn-fade--end` = bottom only (sticky
+  header). New scroll lists: just add `sgn-fade`.
 - Every animation must degrade under `prefers-reduced-motion`.
 
 ## Three.js / STL viewer (OBJECTS module) · READ BEFORE TOUCHING
